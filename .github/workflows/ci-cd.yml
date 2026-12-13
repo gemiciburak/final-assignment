@@ -128,3 +128,47 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # --------------------------------------------------------------- DEPLOY --
+  # Deploy the image that was just pushed to a throw-away "staging" environment
+  # on the runner (the full docker-compose stack) and run the end-to-end smoke test.
+  deploy:
+    name: Deploy to staging + smoke test
+    needs: package
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      packages: read
+    env:
+      STUDENT_ID: ${{ vars.STUDENT_ID || 'unset' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Start the stack with the published image
+        run: |
+          export SNIP_IMAGE="ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA::7}"
+          echo "Deploying $SNIP_IMAGE"
+          docker compose up -d --no-build
+          docker compose ps
+      - name: Smoke test (health, metrics, logs, traces)
+        run: TRAFFIC_SECONDS=30 ./scripts/smoke_test.sh
+      - name: Job summary
+        if: success()
+        run: |
+          {
+            echo "### Deployed \`ghcr.io/${GITHUB_REPOSITORY}:sha-${GITHUB_SHA::7}\`"
+            echo "All services healthy; metrics, logs and traces verified by scripts/smoke_test.sh."
+            echo '```'; docker compose ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 100
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
