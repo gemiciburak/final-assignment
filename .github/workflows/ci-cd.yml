@@ -1,4 +1,6 @@
-# CI/CD pipeline for Snip:  build -> test -> package
+# CI/CD pipeline for Snip:
+#   build -> test -> package (image to GHCR) -> deploy (compose stack + smoke test)
+#   validate-config runs in parallel and checks every tool's configuration file.
 name: CI/CD
 
 on:
@@ -38,6 +40,31 @@ jobs:
       - name: Import check (app starts)
         run: DB_PATH=":memory:" python -c "from app.main import app; print(app.title)"
 
+  # ------------------------------------------------------ VALIDATE CONFIG --
+  validate-config:
+    name: Validate tool configs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: docker-compose.yml
+        run: docker compose config --quiet
+      - name: Prometheus config and alert rules (promtool)
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.17.0 check config /etc/prometheus/prometheus.yml
+      - name: Loki config
+        run: |
+          docker run --rm -v "$PWD/logging/loki:/cfg:ro" grafana/loki:3.7.11 \
+            -config.file=/cfg/loki-config.yml -verify-config
+      - name: Alloy pipeline syntax
+        run: docker run --rm -v "$PWD/logging/alloy:/cfg:ro" grafana/alloy:v1.22.1 fmt /cfg/config.alloy
+      - name: Jaeger config
+        run: |
+          docker run --rm -v "$PWD/tracing:/cfg:ro" jaegertracing/jaeger:2.20.0 \
+            validate --config /cfg/jaeger-config.yml
+      - name: Grafana dashboard JSON
+        run: python3 -m json.tool monitoring/grafana/dashboards/snip-overview.json > /dev/null
+
   # ----------------------------------------------------------------- TEST --
   test:
     name: Test (pytest)
@@ -65,7 +92,7 @@ jobs:
   # -------------------------------------------------------------- PACKAGE --
   package:
     name: Package (Docker image -> GHCR)
-    needs: test
+    needs: [test, validate-config]
     runs-on: ubuntu-latest
     permissions:
       contents: read
