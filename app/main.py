@@ -4,10 +4,10 @@ import logging
 import time
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, HttpUrl
 
-from app import __version__
+from app import __version__, metrics
 from app.config import Settings, settings
 from app.logging_config import setup_logging
 from app.storage import LinkStore
@@ -43,9 +43,10 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
     )
 
     @app.middleware("http")
-    async def access_log(request: Request, call_next):
-        """One structured log line per request; level depends on the status code."""
+    async def observe(request: Request, call_next):
+        """Per-request access log + Prometheus metrics; log level depends on status."""
         start = time.perf_counter()
+        metrics.IN_PROGRESS.inc()
         try:
             response = await call_next(request)
         except Exception:
@@ -54,8 +55,15 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
                 extra={"method": request.method, "path": request.url.path, "status": 500},
             )
             response = JSONResponse({"detail": "internal server error"}, status_code=500)
-        duration_ms = round((time.perf_counter() - start) * 1000, 2)
+        finally:
+            metrics.IN_PROGRESS.dec()
+        elapsed = time.perf_counter() - start
+        duration_ms = round(elapsed * 1000, 2)
         status = response.status_code
+        # Label by route template (/r/{code}) to keep metric cardinality low.
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        if route != "/metrics":
+            metrics.observe_request(request.method, route, status, elapsed)
         level = (
             logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
         )
@@ -66,6 +74,7 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
                 extra={
                     "method": request.method,
                     "path": request.url.path,
+                    "route": route,
                     "status": status,
                     "duration_ms": duration_ms,
                     "client": request.client.host if request.client else None,
@@ -91,10 +100,18 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
         }
         return JSONResponse(body, status_code=200 if db_ok else 503)
 
+    @app.get("/metrics", tags=["ops"], include_in_schema=False)
+    def prometheus_metrics() -> Response:
+        """Scraped by Prometheus every few seconds."""
+        metrics.LINKS_STORED.set(app.state.store.count())
+        body, content_type = metrics.render()
+        return Response(body, media_type=content_type)
+
     @app.post("/api/links", status_code=201, response_model=LinkOut, tags=["links"])
     def create_link(payload: LinkIn) -> LinkOut:
         """Shorten a URL."""
         link = app.state.store.create(str(payload.url))
+        metrics.LINKS_CREATED.inc()
         log.info("short link created", extra={"code": link.code, "target": link.url})
         return to_out(link)
 
@@ -117,8 +134,10 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
         """Redirect to the original URL."""
         link = app.state.store.hit(code)
         if link is None:
+            metrics.REDIRECTS.labels("not_found").inc()
             log.warning("redirect requested for unknown code", extra={"code": code})
             raise HTTPException(status_code=404, detail=f"short code '{code}' not found")
+        metrics.REDIRECTS.labels("found").inc()
         log.info("redirecting", extra={"code": code, "target": link.url, "hits": link.hits})
         return RedirectResponse(link.url, status_code=307)
 

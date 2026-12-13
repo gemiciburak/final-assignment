@@ -44,3 +44,13 @@ def test_list_links_newest_first(client):
         client.post("/api/links", json={"url": f"https://example.com/{i}"})
     links = client.get("/api/links?limit=2").json()
     assert len(links) == 2
+
+
+def test_metrics_endpoint_exposes_request_counters(client):
+    client.post("/api/links", json={"url": "https://example.com/"})
+    client.get("/r/nope", follow_redirects=False)
+    body = client.get("/metrics").text
+    assert "snip_http_requests_total" in body
+    assert 'route="/r/{code}"' in body
+    assert "snip_http_request_duration_seconds_bucket" in body
+    assert "snip_links_created_total" in body
