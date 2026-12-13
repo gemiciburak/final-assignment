@@ -1,0 +1,29 @@
+# Maintenance: Dependabot opens weekly pull requests when a dependency has a new
+# version. Each PR runs through the CI/CD pipeline before it can be merged.
+version: 2
+updates:
+  - package-ecosystem: pip            # requirements.txt
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      opentelemetry:
+        patterns: ["opentelemetry-*"]
+
+  - package-ecosystem: docker         # base image in the Dockerfile
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose # pinned tool images in docker-compose.yml
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Jaeger >= 2.21 removed the query API used by Grafana (see README)
+      - dependency-name: jaegertracing/jaeger
+
+  - package-ecosystem: github-actions # actions used in the workflow
+    directory: /
+    schedule:
+      interval: weekly
