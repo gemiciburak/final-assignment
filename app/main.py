@@ -11,6 +11,7 @@ from app import __version__, metrics
 from app.config import Settings, settings
 from app.logging_config import setup_logging
 from app.storage import LinkStore
+from app.tracing import setup_tracing
 
 setup_logging()
 log = logging.getLogger("snip")
@@ -141,6 +142,9 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
         log.info("redirecting", extra={"code": code, "target": link.url, "hits": link.hits})
         return RedirectResponse(link.url, status_code=307)
 
+    # Added last so the OpenTelemetry middleware wraps everything above:
+    # our access-log line is then written inside the request span (has trace_id).
+    setup_tracing(app, cfg)
     return app
 
 

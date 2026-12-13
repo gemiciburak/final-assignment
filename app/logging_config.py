@@ -11,6 +11,7 @@ import sys
 from datetime import UTC, datetime
 
 from app.config import settings
+from app.tracing import current_trace_ids
 
 # Attributes that every LogRecord has; anything else was passed via `extra=`.
 _RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "color_message"}
@@ -29,6 +30,11 @@ class JsonFormatter(logging.Formatter):
             "env": settings.environment,
             "student": f"{settings.student_name} ({settings.student_id})",
         }
+        # Correlate logs with traces: Grafana turns trace_id into a link to Jaeger.
+        trace_id, span_id = current_trace_ids()
+        if trace_id:
+            payload["trace_id"] = trace_id
+            payload["span_id"] = span_id
         # Fields passed with logger.info("...", extra={...})
         for key, value in record.__dict__.items():
             if key not in _RESERVED and not key.startswith("_"):

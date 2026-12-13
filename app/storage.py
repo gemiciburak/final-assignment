@@ -12,7 +12,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from opentelemetry import trace
+
 ALPHABET = string.ascii_letters + string.digits
+tracer = trace.get_tracer("snip.storage")
+
+
+def _db_span(operation: str):
+    """Child span for one SQLite call - shows DB time inside the request trace."""
+    return tracer.start_as_current_span(
+        f"sqlite {operation} links",
+        kind=trace.SpanKind.CLIENT,
+        attributes={"db.system": "sqlite", "db.operation": operation, "db.sql.table": "links"},
+    )
 
 
 @dataclass
@@ -49,7 +61,7 @@ class LinkStore:
 
     def create(self, url: str) -> Link:
         created = datetime.now(UTC).isoformat(timespec="seconds")
-        with self._lock:
+        with _db_span("INSERT"), self._lock:
             while True:
                 code = self._new_code()
                 try:
@@ -63,13 +75,13 @@ class LinkStore:
                     continue
 
     def get(self, code: str) -> Link | None:
-        with self._lock:
+        with _db_span("SELECT"), self._lock:
             row = self._conn.execute("SELECT * FROM links WHERE code = ?", (code,)).fetchone()
         return Link(**dict(row)) if row else None
 
     def hit(self, code: str) -> Link | None:
         """Increment the hit counter and return the link (None if unknown)."""
-        with self._lock:
+        with _db_span("UPDATE"), self._lock:
             cur = self._conn.execute("UPDATE links SET hits = hits + 1 WHERE code = ?", (code,))
             self._conn.commit()
             if cur.rowcount == 0:
@@ -78,7 +90,7 @@ class LinkStore:
         return Link(**dict(row))
 
     def list(self, limit: int = 50) -> list[Link]:
-        with self._lock:
+        with _db_span("SELECT"), self._lock:
             rows = self._conn.execute(
                 "SELECT * FROM links ORDER BY created_at DESC LIMIT ?", (limit,)
             ).fetchall()
