@@ -1,0 +1,10 @@
+# Load every dashboard JSON file found in /var/lib/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: snip
+    folder: ESOF401
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

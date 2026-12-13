@@ -1,0 +1,13 @@
+# Grafana reads this file at start-up and creates the data sources automatically,
+# so nobody has to click through the UI. Fixed UIDs let dashboards reference them.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy                 # Grafana's backend queries Prometheus, not the browser
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 5s            # matches the scrape interval
