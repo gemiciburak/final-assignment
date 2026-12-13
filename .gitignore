@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+test-results/
+
+# Local data & secrets
+data/
+*.db
+.env
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Report build artefacts
+report/node_modules/
+report/build/
