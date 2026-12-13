@@ -17,6 +17,13 @@ from app.tracing import current_trace_ids
 _RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "color_message"}
 
 
+def _student() -> str:
+    """Owner tag on every log line (assignment evidence): "Name (ID)"."""
+    if settings.student_id in ("", "unset"):
+        return settings.student_name
+    return f"{settings.student_name} ({settings.student_id})"
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload = {
@@ -28,7 +35,7 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "service": settings.service_name,
             "env": settings.environment,
-            "student": f"{settings.student_name} ({settings.student_id})",
+            "student": _student(),
         }
         # Correlate logs with traces: Grafana turns trace_id into a link to Jaeger.
         trace_id, span_id = current_trace_ids()
