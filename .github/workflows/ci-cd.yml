@@ -10,10 +10,12 @@ on:
     branches: [main]
   workflow_dispatch: {}
 
-# Cancel an older run of the same branch when a newer commit arrives.
+# Pull requests: a new push to the PR cancels its older, now outdated run.
+# main: every commit gets its own group (keyed by SHA), so no commit on main is
+# ever cancelled and each one ends with a real pass/fail result.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
