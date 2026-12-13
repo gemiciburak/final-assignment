@@ -1,0 +1,23 @@
+# Snip - application + observability stack.
+# Start everything with:   docker compose up -d --build
+name: snip
+
+services:
+  app:
+    build: .
+    image: ${SNIP_IMAGE:-snip:local}
+    container_name: snip-app
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: docker
+      STUDENT_NAME: ${STUDENT_NAME:-Burak Gemici}
+      STUDENT_ID: ${STUDENT_ID:-unset}
+      LOG_LEVEL: INFO
+      BASE_URL: http://localhost:8000
+    volumes:
+      - app-data:/data
+    restart: unless-stopped
+
+volumes:
+  app-data:
