@@ -19,3 +19,27 @@ datasources:
     url: http://loki:3100
     jsonData:
       maxLines: 1000
+      # Turn the trace_id inside each JSON log line into a clickable link to Jaeger.
+      derivedFields:
+        - name: TraceID
+          matcherType: regex
+          matcherRegex: '"trace_id": "(\w+)"'
+          datasourceUid: jaeger
+          url: "$${__value.raw}"       # $$ escapes $ in provisioning files
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+    jsonData:
+      # From a span, jump to the log lines that carry the same trace_id.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+        filterByTraceID: true
+        customQuery: false
+        tags:
+          - key: service.name
+            value: service

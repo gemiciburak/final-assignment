@@ -1,0 +1,47 @@
+# Jaeger v2 configuration. Jaeger v2 is built on the OpenTelemetry Collector,
+# so the file uses the Collector layout: receivers -> processors -> exporters,
+# plus "extensions" for storage and the query/UI service.
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+  telemetry:
+    logs:
+      level: warn
+
+extensions:
+  healthcheckv2:
+    use_v2: true
+    http:
+      endpoint: 0.0.0.0:13133
+
+  # Keep traces in memory - enough for a demo, lost on restart.
+  jaeger_storage:
+    backends:
+      memstore:
+        memory:
+          max_traces: 50000
+
+  # Web UI + query API on port 16686, reading from the storage above.
+  jaeger_query:
+    storage:
+      traces: memstore
+
+receivers:
+  # The app sends spans with the OTLP protocol (HTTP on 4318, gRPC on 4317).
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}          # group spans before writing them
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: memstore

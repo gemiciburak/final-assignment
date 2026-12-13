@@ -15,8 +15,13 @@ services:
       STUDENT_ID: ${STUDENT_ID:-unset}
       LOG_LEVEL: INFO
       BASE_URL: http://localhost:8000
+      # OpenTelemetry: send traces to Jaeger's OTLP/HTTP receiver
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     volumes:
       - app-data:/data
+    depends_on:
+      - jaeger
     restart: unless-stopped
 
   # ------------------------------------------------------------ monitoring --
@@ -55,6 +60,7 @@ services:
     depends_on:
       - prometheus
       - loki
+      - jaeger
     restart: unless-stopped
 
   # --------------------------------------------------------------- logging --
@@ -84,6 +90,21 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro   # read container logs
     depends_on:
       - loki
+    restart: unless-stopped
+
+  # --------------------------------------------------------------- tracing --
+  jaeger:
+    # Pinned to 2.20: Jaeger 2.21+ removed the /api/* query endpoints that
+    # Grafana's Jaeger data source still calls (only /api/v3 remains).
+    image: jaegertracing/jaeger:2.20.0
+    container_name: snip-jaeger
+    command: ["--config", "/etc/jaeger/config.yml"]
+    ports:
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+    volumes:
+      - ./tracing/jaeger-config.yml:/etc/jaeger/config.yml:ro
     restart: unless-stopped
 
 volumes:
