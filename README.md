@@ -183,6 +183,7 @@ The screenshots are in [`docs/screenshots/`](docs/screenshots). They were taken 
 | ![Loki level filter](docs/screenshots/04_loki_filter_error.png) Loki: filter by `level="error"` | ![Loki search](docs/screenshots/05_loki_search_text.png) Loki: text search + JSON filter |
 | ![Slow trace](docs/screenshots/08_jaeger_slow_trace.png) Jaeger: slow request (1.2 s in `validate target url`) | ![Error trace](docs/screenshots/09_jaeger_error_trace.png) Jaeger: failed request with exception |
 | ![Grafana trace](docs/screenshots/10_grafana_trace_view.png) The same trace in Grafana | ![Alloy](docs/screenshots/15_alloy_pipeline.png) Alloy log pipeline |
+| ![Pipeline](docs/screenshots/01_github_actions_run.png) Successful CI/CD run | ![GHCR](docs/screenshots/16_ghcr_package.png) Image published to GHCR |
 
 ## Configuration and secrets
 
