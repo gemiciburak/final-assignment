@@ -1,0 +1,25 @@
+# Prometheus configuration for Snip.
+global:
+  scrape_interval: 5s        # how often targets are scraped (short for a lively demo)
+  evaluation_interval: 5s    # how often alert rules are evaluated
+  external_labels:
+    project: esof401-final
+    owner: burak-gemici
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+scrape_configs:
+  # The Snip application - "app" is the docker-compose service name,
+  # resolved by Docker's internal DNS on the shared network.
+  - job_name: snip
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:8000"]
+        labels:
+          service: snip
+
+  # Prometheus also monitors itself.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
