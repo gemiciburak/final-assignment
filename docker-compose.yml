@@ -18,6 +18,10 @@ services:
       # OpenTelemetry: send traces to Jaeger's OTLP/HTTP receiver
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      # Demo fault injection: ~5% slow requests, ~3% server errors (see app/chaos.py)
+      CHAOS_ENABLED: "true"
+      CHAOS_SLOW_RATE: "0.05"
+      CHAOS_ERROR_RATE: "0.03"
     volumes:
       - app-data:/data
     depends_on:

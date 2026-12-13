@@ -5,9 +5,10 @@ import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
+from opentelemetry import trace
 from pydantic import BaseModel, HttpUrl
 
-from app import __version__, metrics
+from app import __version__, chaos, metrics
 from app.config import Settings, settings
 from app.logging_config import setup_logging
 from app.storage import LinkStore
@@ -50,7 +51,8 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
         metrics.IN_PROGRESS.inc()
         try:
             response = await call_next(request)
-        except Exception:
+        except Exception as exc:
+            trace.get_current_span().record_exception(exc)
             log.exception(
                 "unhandled error while processing request",
                 extra={"method": request.method, "path": request.url.path, "status": 500},
@@ -109,8 +111,11 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
         return Response(body, media_type=content_type)
 
     @app.post("/api/links", status_code=201, response_model=LinkOut, tags=["links"])
-    def create_link(payload: LinkIn) -> LinkOut:
+    def create_link(payload: LinkIn, request: Request) -> LinkOut:
         """Shorten a URL."""
+        forced = request.headers.get("x-simulate")
+        chaos.validate_target(str(payload.url), cfg, forced)
+        chaos.maybe_fail("insert", cfg, forced)
         link = app.state.store.create(str(payload.url))
         metrics.LINKS_CREATED.inc()
         log.info("short link created", extra={"code": link.code, "target": link.url})
@@ -133,6 +138,7 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
     @app.get("/r/{code}", tags=["links"])
     def follow(code: str, request: Request) -> RedirectResponse:
         """Redirect to the original URL."""
+        chaos.maybe_fail("lookup", cfg, request.headers.get("x-simulate"))
         link = app.state.store.hit(code)
         if link is None:
             metrics.REDIRECTS.labels("not_found").inc()

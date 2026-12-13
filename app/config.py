@@ -24,6 +24,13 @@ class Settings:
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").upper())
     db_path: str = field(default_factory=lambda: os.getenv("DB_PATH", "data/snip.db"))
     base_url: str = field(default_factory=lambda: os.getenv("BASE_URL", "http://localhost:8000"))
+    # Fault injection for the demo (off by default, so tests are deterministic):
+    # CHAOS_ENABLED also allows forcing a fault with the "X-Simulate: slow|error" header.
+    chaos_enabled: bool = field(
+        default_factory=lambda: os.getenv("CHAOS_ENABLED", "false").lower() == "true"
+    )
+    slow_rate: float = field(default_factory=lambda: _float("CHAOS_SLOW_RATE", 0.0))
+    error_rate: float = field(default_factory=lambda: _float("CHAOS_ERROR_RATE", 0.0))
 
 
 settings = Settings()
