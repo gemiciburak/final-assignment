@@ -56,7 +56,9 @@ def create_app(cfg: Settings = settings, store: LinkStore | None = None) -> Fast
             response = JSONResponse({"detail": "internal server error"}, status_code=500)
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         status = response.status_code
-        level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+        level = (
+            logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+        )
         if request.url.path not in ("/metrics", "/health") or status >= 400:
             log.log(
                 level,
