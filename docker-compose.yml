@@ -54,9 +54,40 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+      - loki
+    restart: unless-stopped
+
+  # --------------------------------------------------------------- logging --
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: snip-loki
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./logging/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.22.1
+    container_name: snip-alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"     # Alloy UI: shows the pipeline graph and component health
+    volumes:
+      - ./logging/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro   # read container logs
+    depends_on:
+      - loki
     restart: unless-stopped
 
 volumes:
   app-data:
   prometheus-data:
   grafana-data:
+  loki-data:

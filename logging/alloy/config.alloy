@@ -1,0 +1,74 @@
+// Grafana Alloy pipeline: Docker container logs  ->  parse JSON  ->  Loki
+// Read top to bottom: each block forwards its output to the next one.
+
+// 1) Discover running containers through the Docker socket,
+//    keeping only containers that belong to this compose project.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=snip"]
+  }
+}
+
+// 2) Turn Docker metadata into readable Loki labels.
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+// 3) Tail stdout/stderr of the discovered containers.
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.snip.receiver]
+}
+
+// 4) Parse the application's JSON log lines.
+loki.process "snip" {
+  stage.match {
+    selector = "{compose_service=\"app\"}"
+
+    // Pull fields out of the JSON document.
+    stage.json {
+      expressions = {
+        level     = "level",
+        timestamp = "timestamp",
+        service   = "service",
+        trace_id  = "trace_id",
+      }
+    }
+    // Low-cardinality values become labels -> fast filtering by level.
+    stage.labels {
+      values = { level = "", service = "" }
+    }
+    // High-cardinality trace_id is stored as structured metadata, not a label.
+    stage.structured_metadata {
+      values = { trace_id = "" }
+    }
+    // Use the time written by the app instead of the time Alloy read the line.
+    stage.timestamp {
+      source = "timestamp"
+      format = "RFC3339Nano"
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// 5) Push to Loki.
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
