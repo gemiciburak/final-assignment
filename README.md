@@ -172,6 +172,18 @@ request to `main`:
 To run the published image locally instead of building it:
 `SNIP_IMAGE=ghcr.io/gemiciburak/final-assignment:latest docker compose up -d --no-build`.
 
+## Evidence (screenshots)
+
+The screenshots are in [`docs/screenshots/`](docs/screenshots). They were taken after running
+`generate_traffic.py` plus a burst of forced errors.
+
+| | |
+|---|---|
+| ![Grafana dashboard](docs/screenshots/03_grafana_dashboard.png) Grafana dashboard | ![Prometheus alert firing](docs/screenshots/12_prometheus_alerts.png) `SnipHighErrorRate` firing |
+| ![Loki level filter](docs/screenshots/04_loki_filter_error.png) Loki: filter by `level="error"` | ![Loki search](docs/screenshots/05_loki_search_text.png) Loki: text search + JSON filter |
+| ![Slow trace](docs/screenshots/08_jaeger_slow_trace.png) Jaeger: slow request (1.2 s in `validate target url`) | ![Error trace](docs/screenshots/09_jaeger_error_trace.png) Jaeger: failed request with exception |
+| ![Grafana trace](docs/screenshots/10_grafana_trace_view.png) The same trace in Grafana | ![Alloy](docs/screenshots/15_alloy_pipeline.png) Alloy log pipeline |
+
 ## Configuration and secrets
 
 All settings come from environment variables (see [`app/config.py`](app/config.py) and
