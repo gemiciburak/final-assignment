@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from app.config import settings
 
 # Attributes that every LogRecord has; anything else was passed via `extra=`.
-_RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+_RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "color_message"}
 
 
 class JsonFormatter(logging.Formatter):
